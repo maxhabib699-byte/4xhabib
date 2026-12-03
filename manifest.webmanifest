@@ -1,0 +1,15 @@
+{
+  "name": "4xhabib Photo Editor",
+  "short_name": "4xhabib",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#080c14",
+  "theme_color": "#080c14",
+  "icons": [
+    {
+      "src": "assets/icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

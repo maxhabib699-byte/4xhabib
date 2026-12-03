@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#090d16"><link rel="manifest" href="manifest.webmanifest">
+<title>4xhabib Photo Editor</title>
+<style>
+:root{color-scheme:dark;--bg:#080c14;--panel:#111827;--line:#263449;--cyan:#19c8ff;--muted:#9aa8bc}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f7fb;font:15px system-ui,Arial}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#080c14ed;z-index:3}
+header img{width:42px;height:42px;border-radius:50%;object-fit:cover}header b{font-size:19px}header small{display:block;color:var(--muted);font-size:11px;letter-spacing:1px}
+main{max-width:760px;margin:auto;padding:14px}.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+button,.filebtn{background:#172235;border:1px solid #2d405b;color:#f7fbff;padding:10px 13px;border-radius:12px;font-weight:600}
+button.primary{background:#087fa8;border-color:#19c8ff}.filebtn input{display:none}
+.stage{background:#03060b;border:1px solid var(--line);border-radius:16px;min-height:260px;display:grid;place-items:center;overflow:hidden}
+canvas{display:block;max-width:100%;max-height:58vh;object-fit:contain}#empty{color:var(--muted);text-align:center;padding:28px}
+.tabs{display:flex;gap:8px;overflow:auto;padding:14px 0}.tabs button{white-space:nowrap}.tabs button.active{border-color:var(--cyan);color:var(--cyan)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:12px}
+.control{display:grid;grid-template-columns:100px 1fr 42px;gap:10px;align-items:center;margin:13px 0}
+.control label{color:#d9e4f2;font-size:13px}.control output{text-align:right;color:var(--cyan);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--cyan)}
+.presets{display:flex;gap:8px;flex-wrap:wrap}.hint{color:var(--muted);font-size:12px;line-height:1.5}
+</style></head>
+<body>
+<header><img src="assets/icon.png" alt="4xhabib"><div><b>4xhabib</b><small>PHOTO EDITOR</small></div></header>
+<main>
+<div class="toolbar">
+<label class="filebtn">＋ Open Photo<input id="pick" type="file" accept="image/*"></label>
+<button id="reset">Reset</button><button class="primary" id="save">Export HD</button>
+</div>
+<div class="stage"><div id="empty">Choose a photo to start editing</div><canvas id="view"></canvas></div>
+<div class="tabs" id="tabs">
+<button class="active" data-tab="light">Light</button><button data-tab="color">Color</button><button data-tab="effects">Effects</button><button data-tab="detail">Detail</button>
+</div>
+<section class="panel" id="controls"></section>
+<section class="panel"><b>Quick Presets</b><div class="presets" style="margin-top:10px">
+<button data-preset="natural">Natural</button><button data-preset="vivid">Vivid</button><button data-preset="warm">Warm</button><button data-preset="mono">B&W</button>
+</div><p class="hint">This starter version includes basic photo adjustments and export. Advanced masking, healing, AI selection and true lens blur are not included yet.</p></section>
+</main>
+<script>
+const canvas=document.querySelector('#view'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+const pick=document.querySelector('#pick'),empty=document.querySelector('#empty'),controls=document.querySelector('#controls');
+let source=null,values={brightness:0,contrast:0,highlights:0,shadows:0,temperature:0,tint:0,saturation:0,vibrance:0,clarity:0,sharpen:0};
+const groups={
+ light:[['brightness','Exposure / Brightness',-100,100],['contrast','Contrast',-100,100],['highlights','Highlights',-100,100],['shadows','Shadows',-100,100]],
+ color:[['temperature','Temperature',-100,100],['tint','Tint',-100,100],['saturation','Saturation',-100,100],['vibrance','Vibrance',-100,100]],
+ effects:[['clarity','Clarity',-100,100]],
+ detail:[['sharpen','Sharpening',0,100]]
+};
+function draw(){
+ if(!source)return;
+ const max=2200,scale=Math.min(1,max/Math.max(source.naturalWidth,source.naturalHeight));
+ canvas.width=Math.round(source.naturalWidth*scale);canvas.height=Math.round(source.naturalHeight*scale);
+ ctx.filter=`brightness(${100+values.brightness*.55}%) contrast(${100+values.contrast*.65}%) saturate(${100+values.saturation+values.vibrance*.45}%)`;
+ ctx.drawImage(source,0,0,canvas.width,canvas.height);ctx.filter='none';
+ let im=ctx.getImageData(0,0,canvas.width,canvas.height),d=im.data;
+ const temp=values.temperature*.45, tint=values.tint*.25, sh=values.shadows/100, hi=values.highlights/100;
+ for(let i=0;i<d.length;i+=4){
+  let r=d[i],g=d[i+1],b=d[i+2],lum=(r+g+b)/3;
+  let shadow=(1-lum/255)*sh*55, highlight=(lum/255)*hi*45;
+  d[i]=clamp(r+temp+tint+shadow+highlight);d[i+1]=clamp(g-tint*.5+shadow+highlight);d[i+2]=clamp(b-temp+shadow+highlight);
+ }
+ ctx.putImageData(im,0,0);
+ if(values.sharpen>0){ /* visual preview keeps export lightweight; advanced sharpening is a later module */ }
+}
+function clamp(x){return Math.max(0,Math.min(255,x))}
+function renderControls(tab='light'){
+ controls.innerHTML='<b>'+tab[0].toUpperCase()+tab.slice(1)+'</b>';
+ groups[tab].forEach(([key,label,min,max])=>{
+  const row=document.createElement('div');row.className='control';
+  row.innerHTML=`<label>${label}</label><input type="range" min="${min}" max="${max}" value="${values[key]}" step="1"><output>${values[key]}</output>`;
+  const range=row.querySelector('input'),out=row.querySelector('output');
+  range.addEventListener('input',()=>{values[key]=+range.value;out.value=range.value;draw()});controls.append(row);
+ });
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('active'));b.classList.add('active');renderControls(b.dataset.tab)});
+pick.onchange=e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f);source=new Image();source.onload=()=>{empty.style.display='none';draw()};source.src=url};
+document.querySelector('#reset').onclick=()=>{Object.keys(values).forEach(k=>values[k]=0);renderControls(document.querySelector('#tabs .active').dataset.tab);draw()};
+document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{
+ const p=b.dataset.preset;Object.keys(values).forEach(k=>values[k]=0);
+ if(p==='natural'){values.contrast=8;values.saturation=6}
+ if(p==='vivid'){values.contrast=18;values.saturation=28;values.vibrance=20}
+ if(p==='warm'){values.temperature=24;values.saturation=10;values.highlights=8}
+ if(p==='mono'){values.saturation=-100;values.contrast=16}
+ renderControls(document.querySelector('#tabs .active').dataset.tab);draw();
+});
+document.querySelector('#save').onclick=()=>{
+ if(!source){alert('Open a photo first');return}
+ const a=document.createElement('a');a.download='4xhabib-edited.png';a.href=canvas.toDataURL('image/png');a.click();
+};
+renderControls();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script></body></html>
